@@ -1,0 +1,885 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Oasis DeManufacturing Platform (Vanilla JS)</title>
+    <!-- Load Tailwind CSS CDN for instant styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Load Inter font and ensure full screen layout */
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@100..900&display=swap');
+        
+        body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            padding: 0;
+            background-color: #f3f4f6;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        #app {
+            display: flex;
+            flex-grow: 1;
+            overflow: hidden;
+        }
+
+        /* Custom scrollbar styling for a cleaner look */
+        main::-webkit-scrollbar {
+            width: 8px;
+        }
+        main::-webkit-scrollbar-thumb {
+            background-color: #d1d5db;
+            border-radius: 4px;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Main Application Container -->
+    <div id="app-container" class="flex flex-col h-screen">
+        <!-- Header will be rendered here -->
+        <header id="header-container"></header>
+        
+        <!-- Main Content Area -->
+        <div id="app" class="flex flex-grow overflow-hidden">
+            <!-- Navbar/Sidebar will be rendered here -->
+            <nav id="navbar-container" class="flex-shrink-0 w-64"></nav>
+            
+            <!-- Dynamic Page Content will be rendered here -->
+            <main id="content-container" class="flex-grow overflow-y-auto"></main>
+        </div>
+    </div>
+
+    <script>
+        // --- GLOBAL CONSTANTS & INITIAL STATE ---
+
+        const APP_ID = 'oasis-platform-vanilla';
+        
+        const MANUFACTURING_PARTNERS = [
+            'Fictiv Automated Hub',
+            'Xometry Solutions',
+            'Stratasys Direct Manufacturing (Advanced Prototyping)',
+            'Skanska Robotics (Architectural/Construction)',
+            'Foxconn Industrial Internet (Fii - Mass Production)',
+            'BAM Architectural Systems (Facade/Innovative Design)',
+        ];
+
+        const INITIAL_PROJECTS = [
+            {
+                id: 'proj-001',
+                name: 'AeroChair X1 (Ergonomic Office Chair)',
+                description: 'A dynamically adjusting ergonomic chair using recycled carbon fiber for minimal footprint.',
+                imageUrl: 'https://placehold.co/400x300/101010/8d8d8d?text=AeroChair+X1+Design',
+                material: 'Recycled Carbon Fiber',
+                method: 'Injection Molding + CNC Finishing',
+                targetFunding: 50000,
+                currentFunding: 45000,
+                tokenSupply: 1000,
+                tokenPrice: 50,
+                status: 'Phase 3: Fractionalization & Funding',
+                partner: 'Fictiv Automated Hub',
+                backers: 45,
+                royaltyRate: 0.05,
+                earnings: 1200.50,
+            },
+            {
+                id: 'proj-002',
+                name: 'Modular Hydroponic Wall',
+                description: 'Self-regulating vertical farm system for urban apartment balconies. AI nutrient management.',
+                imageUrl: 'https://placehold.co/400x300/3d3d3d/ffffff?text=Hydroponic+System',
+                material: 'PLA+ (Bio-Degradable)',
+                method: 'Large-Scale 3D Printing',
+                targetFunding: 80000,
+                currentFunding: 80000,
+                tokenSupply: 800,
+                tokenPrice: 100,
+                status: 'Phase 4: DeManufacturing Production',
+                partner: 'Stratasys Direct Manufacturing (Advanced Prototyping)',
+                backers: 80,
+                royaltyRate: 0.07,
+                earnings: 250.00,
+            },
+        ];
+        
+        // Backer's simulated investments (used for Portfolio view)
+        const BACKER_INVESTMENTS = [
+            { id: 'proj-001', tokensOwned: 10, initialInvestment: 500 },
+            { id: 'proj-002', tokensOwned: 5, initialInvestment: 500 },
+        ];
+
+
+        const userId = 'user-' + Math.random().toString(36).substring(2, 9); // Simple unique ID generation
+
+        let appState = {
+            currentPage: 'Studio',
+            userMode: 'Creator', // 'Creator' or 'Backer'
+            walletConnected: false,
+            // Use INITIAL_PROJECTS as the starting point
+            projects: [...INITIAL_PROJECTS], 
+        };
+
+        // --- UTILITY FUNCTIONS ---
+
+        const formatCurrency = (amount) => {
+            return new Intl.NumberFormat('en-US', {
+                style: 'currency',
+                currency: 'USD',
+                minimumFractionDigits: 0,
+                maximumFractionDigits: 2
+            }).format(amount);
+        };
+        
+        // Simple HTML template for a button
+        const createButton = (text, classes, onClick) => {
+            const btn = document.createElement('button');
+            btn.textContent = text;
+            btn.className = `px-4 py-2 font-semibold text-white transition duration-300 rounded-lg shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed ${classes}`;
+            if (onClick) {
+                btn.addEventListener('click', onClick);
+            }
+            return btn;
+        };
+        
+        // Mock Feasibility Report generation (SIMULATED)
+        const generateMockReport = (designSpecs) => {
+            return `**AI-Validated Feasibility Assessment (Phase 2):** The use of ${designSpecs.material} with ${designSpecs.method} offers high precision but presents a medium-high cost profile. Tolerance of ${designSpecs.analysis.tolerance} is achievable, but requires strict quality control. The material grade (${designSpecs.analysis.materialGrade}) is sufficient for mass production.
+
+**Key Risks & Mitigation:** The current design may suffer from material warpage during the manufacturing cooling phase. Mitigation: Utilize post-processing thermal cycling (included in Phase 4 budget). Supply chain reliance on single-source ${designSpecs.material} suppliers is a moderate risk.
+
+**Optimization Suggestions:**
+1. Switch to a hybrid core for internal components to reduce material usage by 20% (Optimized in the final model).
+2. Target a premium niche market initially to maximize returns and absorb the production costs, validating Phase 5 strategy.`;
+        };
+
+        // Mock Product Summary generation (SIMULATED)
+        const generateMockDescription = (designSpecs) => {
+            return `Introducing the ${designSpecs.designName}, a revolutionary industrial design powered by advanced ${designSpecs.method} using durable ${designSpecs.material}. This asset offers fractional NFT ownership that secures your share in the manufacturing royalties of a verified, market-ready physical product. Back the future of decentralized production and earn passive income from tangible goods. (Phase 3 Listing Ready)`;
+        };
+
+
+        // --- STATE MUTATORS (ACTIONS) ---
+        
+        const setPage = (page) => {
+            appState.currentPage = page;
+            renderApp();
+        };
+
+        const setUserMode = (mode) => {
+            appState.userMode = mode;
+            renderApp();
+        };
+
+        const setWalletConnected = (connected) => {
+            appState.walletConnected = connected;
+            renderApp();
+        };
+
+        const handleNewProject = (projectData) => {
+            const newProject = {
+                id: `proj-${Date.now()}`,
+                currentFunding: 0,
+                status: 'Phase 3: Fractionalization & Funding',
+                backers: 0,
+                royaltyRate: 0.05,
+                earnings: 0,
+                ...projectData,
+                targetFunding: projectData.tokenSupply * projectData.tokenPrice,
+            };
+            appState.projects = [...appState.projects, newProject];
+            setPage('Marketplace'); // Navigate to see the new listing
+        };
+
+        const handleInvest = (projectId, amount) => {
+            appState.projects = appState.projects.map(p => {
+                if (p.id === projectId) {
+                    const newFunding = Math.min(p.targetFunding, p.currentFunding + amount);
+                    const isFunded = newFunding === p.targetFunding;
+                    
+                    let newStatus = p.status;
+                    let newPartner = p.partner;
+
+                    if (isFunded && p.status === 'Phase 3: Fractionalization & Funding') {
+                        newStatus = 'Phase 4: DeManufacturing Production';
+                        newPartner = MANUFACTURING_PARTNERS[Math.floor(Math.random() * MANUFACTURING_PARTNERS.length)];
+                        
+                        // Simulate 15s manufacturing time before sales start
+                        setTimeout(() => {
+                            appState.projects = appState.projects.map(ip =>
+                                ip.id === projectId ? { ...ip, status: 'Phase 5: Royalty Distribution & Sales' } : ip
+                            );
+                            renderApp(); // Re-render to show Phase 5 update
+                        }, 15000); 
+                    }
+
+                    return {
+                        ...p,
+                        currentFunding: newFunding,
+                        backers: p.backers + (amount > 0 ? 1 : 0),
+                        status: newStatus,
+                        partner: newPartner,
+                    };
+                }
+                return p;
+            });
+            renderApp();
+        };
+        
+        // --- SIMULATION LOOP (Phase 5: Royalty Distribution) ---
+
+        const startSimulationLoop = () => {
+            setInterval(() => {
+                appState.projects = appState.projects.map(p => {
+                    if (p.status === 'Phase 5: Royalty Distribution & Sales') {
+                        // Simulate earnings based on royalty rate and random sales
+                        const salesIncrease = Math.random() * 500 * p.royaltyRate * 10;
+                        return { ...p, earnings: p.earnings + salesIncrease };
+                    }
+                    return p;
+                });
+                // Only re-render if we are viewing the Portfolio page to avoid unnecessary DOM updates
+                if (appState.currentPage === 'Portfolio') {
+                    renderApp();
+                }
+            }, 3000);
+        };
+
+
+        // --- RENDERING COMPONENTS ---
+
+        function renderHeader() {
+            const headerContainer = document.getElementById('header-container');
+            headerContainer.innerHTML = `
+                <div class="flex items-center justify-between p-4 bg-white border-b shadow-sm">
+                    <div class="flex items-center space-x-4">
+                        <h1 class="text-2xl font-extrabold text-blue-700">Oasis Platform</h1>
+                        <span class="text-sm font-medium text-gray-500">AI-NFT De-Fi-Manufacture Model</span>
+                    </div>
+                    <div class="flex items-center space-x-4">
+                        <!-- User Mode Toggle -->
+                        <div class="flex items-center space-x-2 p-1 bg-gray-100 rounded-full">
+                            <span class="text-xs font-semibold text-gray-600">Mode:</span>
+                            <button id="mode-creator" class="text-sm py-1 px-3 rounded-full transition duration-150 ${appState.userMode === 'Creator' ? 'bg-blue-600 text-white font-bold' : 'bg-transparent text-gray-600 hover:bg-gray-200'}">Creator</button>
+                            <button id="mode-backer" class="text-sm py-1 px-3 rounded-full transition duration-150 ${appState.userMode === 'Backer' ? 'bg-blue-600 text-white font-bold' : 'bg-transparent text-gray-600 hover:bg-gray-200'}">Backer</button>
+                        </div>
+
+                        <!-- Wallet Connection Status -->
+                        <button id="wallet-toggle" class="px-4 py-2 font-semibold text-white transition duration-300 rounded-lg shadow-md hover:shadow-lg ${appState.walletConnected ? 'bg-green-500 hover:bg-green-600' : 'bg-indigo-500 hover:bg-indigo-600'}">
+                            ${appState.walletConnected ? 'Wallet Connected' : 'Connect Wallet'}
+                        </button>
+                    </div>
+                </div>
+            `;
+            
+            // Attach event listeners
+            document.getElementById('mode-creator').addEventListener('click', () => setUserMode('Creator'));
+            document.getElementById('mode-backer').addEventListener('click', () => setUserMode('Backer'));
+            document.getElementById('wallet-toggle').addEventListener('click', () => setWalletConnected(!appState.walletConnected));
+        }
+
+        function renderNavbar() {
+            const navbarContainer = document.getElementById('navbar-container');
+            const navItems = [
+                { page: 'Studio', label: '⚙️ Creator Studio (Phase 1/2)' },
+                { page: 'Marketplace', label: '📈 Marketplace (Phase 3)' },
+                { page: 'Portfolio', label: '💰 My Portfolio (Phase 4/5)' },
+            ];
+
+            navbarContainer.innerHTML = `
+                <nav class="flex flex-col p-4 space-y-2 bg-white h-full border-r">
+                    ${navItems.map(item => `
+                        <button 
+                            id="nav-${item.page.toLowerCase()}"
+                            class="px-4 py-3 text-sm font-medium transition duration-150 rounded-lg text-left ${
+                                appState.currentPage === item.page
+                                    ? 'bg-blue-100 text-blue-700 font-bold'
+                                    : 'text-gray-600 hover:bg-gray-100'
+                            }"
+                        >
+                            ${item.label}
+                        </button>
+                    `).join('')}
+                </nav>
+            `;
+
+            // Attach event listeners
+            navItems.forEach(item => {
+                document.getElementById(`nav-${item.page.toLowerCase()}`).addEventListener('click', () => setPage(item.page));
+            });
+        }
+
+        // --- PAGE RENDERING FUNCTIONS ---
+        
+        function renderProjectCard(project) {
+            const fundingPercentage = Math.min(100, (project.currentFunding / project.targetFunding) * 100).toFixed(1);
+            const tokensRemaining = (project.tokenSupply - (project.currentFunding / project.tokenPrice)).toFixed(0);
+
+            let statusColor, statusText;
+            switch (project.status) {
+                case 'Phase 3: Fractionalization & Funding':
+                    statusColor = 'bg-yellow-100 text-yellow-800';
+                    statusText = 'PHASE 3: FUNDING';
+                    break;
+                case 'Phase 4: DeManufacturing Production':
+                    statusColor = 'bg-indigo-100 text-indigo-800';
+                    statusText = 'PHASE 4: MANUFACTURING IN PROGRESS';
+                    break;
+                case 'Phase 5: Royalty Distribution & Sales':
+                    statusColor = 'bg-green-100 text-green-800';
+                    statusText = 'PHASE 5: LIVE SALES (ROYALTIES ACTIVE)';
+                    break;
+                default:
+                    statusColor = 'bg-gray-100 text-gray-800';
+                    statusText = 'NEW';
+            }
+
+            const isFundingComplete = project.status !== 'Phase 3: Fractionalization & Funding';
+            
+            return `
+                <div class="project-card p-5 bg-white border border-gray-200 rounded-xl shadow-lg hover:shadow-xl transition duration-300 flex flex-col h-full" data-project-id="${project.id}">
+                    <span class="text-xs font-semibold px-2 py-1 rounded-full w-fit mb-3 ${statusColor}">
+                        ${statusText}
+                    </span>
+                    <h3 class="text-xl font-bold text-gray-900 mb-2">${project.name}</h3>
+                    <p class="text-sm text-gray-600 mb-4 flex-grow">${project.description}</p>
+                    
+                    <img 
+                        src="${project.imageUrl}" 
+                        alt="${project.name}" 
+                        class="w-full h-32 object-cover rounded-lg mb-4"
+                        onerror="this.onerror=null;this.src='https://placehold.co/400x300/101010/8d8d8d?text=Design+Render';"
+                    />
+
+                    <div class="space-y-2 text-sm text-gray-700">
+                        <p><strong>Material:</strong> ${project.material}</p>
+                        <p><strong>Method:</strong> ${project.method}</p>
+                        <p><strong>Partner:</strong> ${project.partner}</p>
+                        <p><strong>NFT Share Price:</strong> ${formatCurrency(project.tokenPrice)}</p>
+                    </div>
+
+                    <div class="mt-4 pt-4 border-t border-gray-100">
+                        <div class="flex justify-between text-sm font-medium mb-1">
+                            <span>Funding Goal: ${formatCurrency(project.targetFunding)}</span>
+                            <span class="font-bold text-blue-600">${fundingPercentage}% Funded</span>
+                        </div>
+                        <div class="w-full bg-gray-200 rounded-full h-2.5 mb-4">
+                            <div 
+                                class="bg-blue-600 h-2.5 rounded-full transition-all duration-500" 
+                                style="width: ${fundingPercentage}%"
+                            ></div>
+                        </div>
+                        
+                        <div class="flex justify-between text-sm text-gray-500 mb-4">
+                            <span>Tokens Left: ${tokensRemaining} / ${project.tokenSupply}</span>
+                            <span>Backers: ${project.backers}</span>
+                        </div>
+
+                        <button 
+                            id="invest-btn-${project.id}"
+                            data-project-id="${project.id}"
+                            data-token-price="${project.tokenPrice}"
+                            ${!appState.walletConnected || isFundingComplete ? 'disabled' : ''}
+                            class="invest-button w-full px-4 py-2 font-semibold text-white transition duration-300 rounded-lg shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed ${!isFundingComplete ? 'bg-green-500 hover:bg-green-600' : 'bg-gray-400'}"
+                        >
+                            ${isFundingComplete ? 'Production Active' : `Invest 1 Token (${formatCurrency(project.tokenPrice)})`}
+                        </button>
+                    </div>
+                </div>
+            `;
+        }
+
+        function renderMarketplacePage() {
+            const contentContainer = document.getElementById('content-container');
+            contentContainer.innerHTML = `
+                <div class="p-8 bg-gray-50 min-h-full">
+                    <h2 class="text-3xl font-bold text-gray-800 mb-6 border-b pb-2">Marketplace: Phase 3 Investment</h2>
+                    <p class="text-gray-600 mb-8">
+                        Fractional NFT ownership allows you to back innovative designs. Fund projects to complete **Phase 3: Fractionalization & Funding** and initiate automated **Phase 4: DeManufacturing Production**.
+                    </p>
+                    <div id="project-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                        ${appState.projects.map(renderProjectCard).join('')}
+                    </div>
+                </div>
+            `;
+            
+            // Attach event listeners for investment buttons
+            document.querySelectorAll('.invest-button').forEach(button => {
+                button.addEventListener('click', (e) => {
+                    const projectId = e.currentTarget.dataset.projectId;
+                    const tokenPrice = parseFloat(e.currentTarget.dataset.tokenPrice);
+                    if (appState.walletConnected) {
+                        // Simulate buying 1 token
+                        handleInvest(projectId, tokenPrice);
+                    } else {
+                        // In a real app, this would be a modal. Here, we just log.
+                        console.log('ACTION REQUIRED: Please connect your wallet to invest.');
+                        setWalletConnected(true); // Auto-connect wallet for simplicity
+                    }
+                });
+            });
+        }
+        
+        function renderPortfolioPage() {
+            const contentContainer = document.getElementById('content-container');
+            
+            // Determine which projects to show based on mode
+            const portfolioItems = appState.projects.map(p => {
+                const investment = BACKER_INVESTMENTS.find(inv => inv.id === p.id) || { tokensOwned: 0, initialInvestment: 0 };
+                return { ...p, ...investment };
+            }).filter(p => appState.userMode === 'Creator' || p.tokensOwned > 0);
+            
+            contentContainer.innerHTML = `
+                <div class="p-8 bg-gray-50 min-h-full">
+                    <h2 class="text-3xl font-bold text-gray-800 mb-6 border-b pb-2">My Portfolio Dashboard (Phase 4 & 5)</h2>
+                    <div class="p-4 mb-6 bg-blue-50 border border-blue-200 rounded-xl">
+                        <p class="font-semibold text-blue-700">
+                            User ID: <code class="bg-blue-100 p-1 rounded text-sm select-all">${userId}</code>
+                        </p>
+                        <p class="text-sm text-blue-600 mt-1">Simulated Mode: <span class="font-bold">${appState.userMode}</span></p>
+                    </div>
+
+                    ${portfolioItems.length === 0 ? `
+                        <div class="p-10 text-center bg-white rounded-xl shadow-md text-gray-500">
+                            ${appState.userMode === 'Creator' 
+                                ? "You have not minted any designs yet. Go to Creator Studio!"
+                                : "You have no token investments yet. Visit the Marketplace to back a project!"
+                            }
+                        </div>
+                    ` : `
+                        <div class="space-y-6">
+                            ${portfolioItems.map(p => `
+                                <div class="p-5 bg-white rounded-xl shadow-lg flex flex-col sm:flex-row items-center justify-between">
+                                    <div class="flex items-center space-x-4 mb-4 sm:mb-0 w-full sm:w-auto">
+                                        <img 
+                                            src="${p.imageUrl}" 
+                                            alt="${p.name}" 
+                                            class="w-16 h-16 object-cover rounded-lg" 
+                                            onerror="this.onerror=null;this.src='https://placehold.co/64x64/101010/8d8d8d?text=NFT';"
+                                        />
+                                        <div>
+                                            <h3 class="text-lg font-bold text-gray-800">${p.name}</h3>
+                                            <p class="text-sm text-gray-600">Partner: <span class='font-medium'>${p.partner}</span></p>
+                                        </div>
+                                    </div>
+
+                                    <div class="flex flex-wrap justify-end space-x-4 text-right w-full sm:w-auto">
+                                        <div class="p-2 bg-gray-50 rounded-lg">
+                                            <p class="text-xs font-semibold text-gray-500 uppercase">Phase</p>
+                                            <p class="text-sm font-bold text-indigo-600">${p.status.split(': ')[0]}</p>
+                                        </div>
+                                        
+                                        ${appState.userMode === 'Creator' ? `
+                                            <div class="p-2 bg-gray-50 rounded-lg">
+                                                <p class="text-xs font-semibold text-gray-500 uppercase">Total Funding</p>
+                                                <p class="text-lg font-bold text-blue-600">${formatCurrency(p.currentFunding)}</p>
+                                            </div>
+                                        ` : `
+                                            <div class="p-2 bg-gray-50 rounded-lg">
+                                                <p class="text-xs font-semibold text-gray-500 uppercase">Tokens Owned</p>
+                                                <p class="text-lg font-bold text-blue-600">${p.tokensOwned}</p>
+                                            </div>
+                                            <div class="p-2 bg-gray-50 rounded-lg">
+                                                <p class="text-xs font-semibold text-gray-500 uppercase">Royalty Rate</p>
+                                                <p class="text-lg font-bold text-green-600">${(p.royaltyRate * 100).toFixed(1)}%</p>
+                                            </div>
+                                        `}
+
+                                        <div class="p-2 bg-white border border-green-300 rounded-lg shadow-md">
+                                            <p class="text-xs font-semibold text-gray-500 uppercase">Total Earnings (Phase 5)</p>
+                                            <p class="text-xl font-extrabold text-green-700">${formatCurrency(p.earnings)}</p>
+                                        </div>
+                                    </div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    `}
+                </div>
+            `;
+        }
+        
+        // State variables for Studio Page (local component state)
+        let studioState = {
+            mode: 'AI Generator', 
+            prompt: '',
+            designName: '',
+            generatedDesign: null,
+            loading: false,
+            analysisStep: 0,
+            tokenSupply: 100,
+            tokenPrice: 25,
+            uploadedImage: null,
+            feasibilityReport: '',
+            productDescription: '',
+            steps: [
+                'Uploading High-Fidelity Asset...',
+                'Decomposing 3D Mesh Structure...',
+                'Running Finite Element Analysis (FEA)...',
+                'Estimating Production Costs & Tolerances...',
+                'Analysis Complete.',
+            ]
+        };
+        
+        function setStudioState(updates) {
+            studioState = { ...studioState, ...updates };
+            // Since Studio page has internal dynamic state, we re-render the whole page to update
+            if (appState.currentPage === 'Studio') {
+                renderStudioPage();
+            }
+        }
+        
+        // Core function to simulate design analysis and mock report generation
+        function runSimulationAndGenerateMockContent(data, isAI) {
+            setStudioState({ 
+                loading: true, 
+                generatedDesign: null, 
+                feasibilityReport: '', 
+                productDescription: '', 
+                analysisStep: 0 
+            });
+
+            const commonSpecs = {
+                id: Date.now(),
+                designName: data.designName,
+                material: isAI ? 'Recycled Bio-Polymer (PETG)' : 'Stainless Steel (316L)',
+                method: isAI ? 'Continuous Fiber 3D Printing' : 'Precision 5-Axis CNC Milling',
+                description: isAI ? `AI-Generated concept: ${data.prompt}` : `Custom industrial design file uploaded: ${data.designName}.`,
+                imageUrl: isAI ? 'https://placehold.co/400x300/222/ddd?text=AI+Design+Concept' : (studioState.uploadedImage || 'https://placehold.co/400x300/3d3d3d/ffffff?text=Custom+Design+Render'),
+                analysis: {
+                    aiConfidence: isAI ? (80 + Math.floor(Math.random() * 20)) : 95,
+                    materialGrade: isAI ? 'B+' : 'A',
+                    tolerance: isAI ? '±0.1mm' : '±0.01mm',
+                    meshVerification: isAI ? 'Topology Verified (Good)' : 'Manifold Mesh Verified (Excellent)',
+                }
+            };
+            
+            // Update the loading text to reflect the actual analysis step
+            const executeAnalysis = () => {
+                const totalSteps = studioState.steps.length - 1;
+                let currentStep = 0;
+                const interval = setInterval(() => {
+                    currentStep++;
+                    setStudioState({ analysisStep: currentStep }); // Update step for progress text
+                    
+                    if (currentStep >= totalSteps) {
+                        clearInterval(interval);
+                        
+                        // --- MOCK CONTENT GENERATION ---
+                        const mockReport = generateMockReport(commonSpecs);
+                        const mockDescription = generateMockDescription(commonSpecs);
+
+                        setStudioState({
+                            feasibilityReport: mockReport,
+                            productDescription: mockDescription,
+                            generatedDesign: commonSpecs,
+                            loading: false,
+                        });
+                    }
+                }, 800);
+            };
+
+            const initialDelay = isAI ? 2500 : 0; // Simulate AI generation time
+            setTimeout(executeAnalysis, initialDelay);
+        }
+
+        // --- STUDIO PAGE IMPLEMENTATION ---
+
+        function renderStudioPage() {
+            const contentContainer = document.getElementById('content-container');
+            const { mode, prompt, designName, generatedDesign, loading, analysisStep, tokenSupply, tokenPrice, uploadedImage, feasibilityReport, productDescription, steps } = studioState;
+            
+            const isFormValid = (mode === 'AI Generator' && prompt && designName) || (mode === 'Upload Design' && designName && uploadedImage);
+            const isReadyToMint = generatedDesign && feasibilityReport && productDescription && tokenSupply > 0 && tokenPrice > 0;
+            
+            const currentLoadingStepText = loading ? steps[analysisStep] : 'Trigger AI Validation & Phase 2 Analysis';
+            
+            const targetFundingGoal = formatCurrency(tokenSupply * tokenPrice);
+
+            contentContainer.innerHTML = `
+                <div class="p-8 bg-gray-50 min-h-full">
+                    <h2 class="text-3xl font-bold text-gray-800 mb-6 border-b pb-2">Creator Studio: Design & Validate</h2>
+                    <p class="text-gray-600 mb-8">
+                        **Phase 1: AI Design Generation & IP Registration** and **Phase 2: AI Manufacturability & Cost Validation** are executed here.
+                    </p>
+                    
+                    <div class="flex items-center space-x-4 mb-6">
+                        <span class="text-lg font-semibold text-gray-700">Creation Mode:</span>
+                        <button id="mode-ai" class="px-6 py-2 font-semibold text-white transition duration-300 rounded-lg shadow-md hover:shadow-lg ${mode === 'AI Generator' ? 'bg-blue-600' : 'bg-gray-300 text-gray-800 hover:bg-gray-400'}">
+                            AI Generator (Text-to-Design)
+                        </button>
+                        <button id="mode-upload" class="px-6 py-2 font-semibold text-white transition duration-300 rounded-lg shadow-md hover:shadow-lg ${mode === 'Upload Design' ? 'bg-blue-600' : 'bg-gray-300 text-gray-800 hover:bg-gray-400'}">
+                            Upload Design (BYOD)
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                        <!-- 1. INPUT & CONTROL PANEL -->
+                        <div class="col-span-1 p-6 bg-white rounded-xl shadow-lg h-fit">
+                            <h3 class="text-xl font-bold mb-4 text-gray-700">Phase 1: Design Input & IP Registration</h3>
+                            
+                            <label for="studio-designName" class="block text-sm font-medium text-gray-700 mb-1">Project Name</label>
+                            <input
+                                id="studio-designName"
+                                type="text"
+                                value="${designName}"
+                                placeholder="e.g., Modular Housing Unit"
+                                class="w-full p-2 mb-4 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500"
+                            />
+
+                            ${mode === 'AI Generator' ? `
+                                <label for="studio-prompt" class="block text-sm font-medium text-gray-700 mb-1">AI Prompt (Design Concept)</label>
+                                <textarea
+                                    id="studio-prompt"
+                                    rows="4"
+                                    placeholder="A minimalist, stackable chair made of bamboo and steel, suitable for mass production."
+                                    class="w-full p-2 mb-4 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500"
+                                >${prompt}</textarea>
+                                <button id="ai-generate-btn" ${!isFormValid || loading ? 'disabled' : ''} class="w-full px-4 py-2 font-semibold text-white transition duration-300 rounded-lg shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed bg-blue-600 hover:bg-blue-700 mt-2">
+                                    ${loading ? 'Generating...' : 'Generate Model (Simulated AI)'}
+                                </button>
+                            ` : `
+                                <label for="file-upload" class="block text-sm font-medium text-gray-700 mb-1">
+                                    Upload 2D/3D Design File
+                                </label>
+                                <div class="flex flex-col items-center justify-center w-full">
+                                    <label 
+                                        for="file-upload" 
+                                        class="flex flex-col items-center justify-center w-full h-32 border-2 border-gray-300 border-dashed rounded-lg cursor-pointer bg-gray-50 hover:bg-gray-100 transition duration-150 p-4"
+                                    >
+                                        <svg class="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 014 4.903A4 4 0 0117 16H7z"></path></svg>
+                                        <p class="mb-1 text-sm text-gray-500 text-center">
+                                            <span class="font-semibold">Click to upload</span> your design.
+                                        </p>
+                                        <p class="text-xs text-gray-500">${uploadedImage ? `File Loaded: ${designName}` : 'No file selected'}</p>
+                                    </label>
+                                    <input id="file-upload" type="file" class="hidden" accept=".png,.jpg,.jpeg" />
+                                </div>
+                                
+                                <button id="upload-analyze-btn" ${!isFormValid || loading ? 'disabled' : ''} class="w-full px-4 py-2 font-semibold text-white transition duration-300 rounded-lg shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed bg-blue-600 hover:bg-blue-700 mt-4">
+                                    ${loading ? currentLoadingStepText : 'Trigger AI Validation & Phase 2 Analysis'}
+                                </button>
+                                <p class='text-xs text-gray-500 mt-2 text-center'>Note: Design and analysis data are simulated internally.</p>
+                            `}
+                        </div>
+
+                        <!-- 2. PREVIEW & ANALYSIS OUTPUT -->
+                        <div class="col-span-1 p-6 bg-white rounded-xl shadow-lg">
+                            <h3 class="text-xl font-bold mb-4 text-gray-700">Phase 2: AI Manufacturability & Validation</h3>
+
+                            ${loading ? `
+                                <div class="flex flex-col items-center justify-center h-full min-h-[300px] text-center text-blue-600">
+                                    <div class="animate-spin rounded-full h-12 w-12 border-4 border-blue-500 border-t-transparent mb-3"></div>
+                                    <p class="text-lg font-medium">${steps[analysisStep]}</p>
+                                </div>
+                            ` : (uploadedImage || generatedDesign) ? `
+                                <div class="border border-gray-200 rounded-lg overflow-hidden mb-4">
+                                    <img 
+                                        src="${uploadedImage || generatedDesign?.imageUrl}" 
+                                        alt="Design Render" 
+                                        class="w-full h-64 object-contain bg-gray-100" 
+                                        onerror="this.onerror=null;this.src='https://placehold.co/400x300/101010/8d8d8d?text=Design+Render';"
+                                    />
+                                </div>
+                                ${generatedDesign ? `
+                                    <div class="mt-4 space-y-3 p-4 border border-green-200 bg-green-50 rounded-lg">
+                                        <span class="text-sm font-bold text-green-700 bg-green-200 px-3 py-1 rounded-full">
+                                            Design Verified (Passes Phase 2)
+                                        </span>
+                                        <p class="text-md font-semibold text-gray-800 mt-2">${generatedDesign.designName}</p>
+                                        <div class="grid grid-cols-2 gap-2 text-sm text-gray-600">
+                                            <span><strong>Material:</strong> ${generatedDesign.material}</span>
+                                            <span><strong>Method:</strong> ${generatedDesign.method}</span>
+                                            <span><strong>AI Confidence:</strong> ${generatedDesign.analysis.aiConfidence}%</span>
+                                            <span><strong>Tolerance:</strong> ${generatedDesign.analysis.tolerance}</span>
+                                            <span class='col-span-2'><strong>Mesh Status:</strong> ${generatedDesign.analysis.meshVerification}</span>
+                                        </div>
+                                        
+                                        <h4 class="text-sm font-bold text-gray-700 mt-4 border-t pt-3">
+                                            🔬 Feasibility Report (Simulated):
+                                        </h4>
+                                        <div id="feasibility-report" class="text-xs text-gray-600 bg-white p-3 rounded-md border border-gray-100 whitespace-pre-wrap">
+                                            ${feasibilityReport || 'Run analysis to generate report...'}
+                                        </div>
+                                    </div>
+                                ` : ''}
+                            ` : `
+                                <div class="p-10 text-center text-gray-400 border-2 border-dashed border-gray-200 rounded-xl min-h-[300px] flex items-center justify-center">
+                                    Design Preview & Analysis Output
+                                </div>
+                            `}
+                        </div>
+
+                        <!-- 3. FRACTIONALIZATION & MINTING -->
+                        <div class="col-span-1 p-6 bg-white rounded-xl shadow-lg h-fit">
+                            <h3 class="text-xl font-bold mb-4 text-gray-700">Phase 3: Fractionalization & Funding Setup</h3>
+                            
+                            ${!generatedDesign ? `
+                                <div class="p-4 text-center text-gray-500 bg-gray-100 rounded-lg">
+                                    Please complete Phase 1 & 2 (Design Generation/Analysis) to enable minting.
+                                </div>
+                            ` : `
+                                <p class="text-sm text-gray-600 mb-4">
+                                    Define the tokenomics (NFT supply and price) and finalize the listing summary for the Marketplace.
+                                </p>
+
+                                <label for="studio-tokenSupply" class="block text-sm font-medium text-gray-700 mb-1">Total NFT Supply (Max Shares)</label>
+                                <input
+                                    id="studio-tokenSupply"
+                                    type="number"
+                                    value="${tokenSupply}"
+                                    min="1"
+                                    placeholder="1000"
+                                    class="w-full p-2 mb-4 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500"
+                                />
+
+                                <label for="studio-tokenPrice" class="block text-sm font-medium text-gray-700 mb-1">Share Price (USD)</label>
+                                <input
+                                    id="studio-tokenPrice"
+                                    type="number"
+                                    value="${tokenPrice}"
+                                    min="1"
+                                    step="any"
+                                    placeholder="50.00"
+                                    class="w-full p-2 mb-4 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500"
+                                />
+                                
+                                <div class="p-3 mb-4 text-center bg-blue-50 rounded-lg border border-blue-200">
+                                    <p class="text-lg font-bold text-blue-700">
+                                        Target Funding Goal: ${targetFundingGoal}
+                                    </p>
+                                    <p class="text-xs text-blue-600">Minimum capital required to trigger Phase 4.</p>
+                                </div>
+
+                                <!-- Mock Description Display -->
+                                <div class="mt-4 p-3 bg-yellow-50 border border-yellow-300 rounded-lg">
+                                    <h4 class="text-sm font-bold text-yellow-800">Marketplace Description Draft (Simulated):</h4>
+                                    <textarea
+                                        id="studio-productDescription"
+                                        rows="4"
+                                        class="w-full p-1 mt-1 text-xs text-gray-700 bg-white border rounded-md"
+                                    >${productDescription}</textarea>
+                                </div>
+
+                                <button id="mint-btn" ${!isReadyToMint ? 'disabled' : ''} class="w-full px-4 py-2 font-semibold text-white transition duration-300 rounded-lg shadow-md hover:shadow-lg disabled:opacity-50 disabled:cursor-not-allowed ${isReadyToMint ? 'bg-green-600 hover:bg-green-700' : 'bg-gray-400'} mt-4">
+                                    Mint NFT & Publish to Marketplace
+                                </button>
+                            `}
+                        </div>
+                    </div>
+                </div>
+            `;
+            
+            // --- ATTACH ALL STUDIO EVENT LISTENERS ---
+            
+            // Mode Toggles
+            document.getElementById('mode-ai')?.addEventListener('click', () => setStudioState({ mode: 'AI Generator', designName: '', uploadedImage: null, generatedDesign: null, prompt: '' }));
+            document.getElementById('mode-upload')?.addEventListener('click', () => setStudioState({ mode: 'Upload Design', designName: '', uploadedImage: null, generatedDesign: null, prompt: '' }));
+
+            // Inputs
+            const designNameEl = document.getElementById('studio-designName');
+            designNameEl.value = designName;
+            designNameEl.addEventListener('input', (e) => setStudioState({ designName: e.target.value }));
+
+            const tokenSupplyEl = document.getElementById('studio-tokenSupply');
+            if(tokenSupplyEl) tokenSupplyEl.addEventListener('input', (e) => setStudioState({ tokenSupply: parseInt(e.target.value) || 0 }));
+            
+            const tokenPriceEl = document.getElementById('studio-tokenPrice');
+            if(tokenPriceEl) tokenPriceEl.addEventListener('input', (e) => setStudioState({ tokenPrice: parseFloat(e.target.value) || 0 }));
+            
+            const productDescriptionEl = document.getElementById('studio-productDescription');
+            if(productDescriptionEl) productDescriptionEl.addEventListener('input', (e) => setStudioState({ productDescription: e.target.value }));
+
+
+            if (mode === 'AI Generator') {
+                const promptEl = document.getElementById('studio-prompt');
+                promptEl.value = prompt;
+                promptEl.addEventListener('input', (e) => setStudioState({ prompt: e.target.value }));
+                
+                document.getElementById('ai-generate-btn')?.addEventListener('click', () => {
+                    if (isFormValid && !loading) {
+                        runSimulationAndGenerateMockContent({ designName, prompt }, true);
+                    }
+                });
+            } else { // Upload Design
+                document.getElementById('file-upload')?.addEventListener('change', (e) => {
+                    const file = e.target.files[0];
+                    if (file) {
+                        setStudioState({ designName: file.name.split('.').slice(0, -1).join('.') });
+                        const reader = new FileReader();
+                        reader.onload = (event) => {
+                            setStudioState({ uploadedImage: event.target.result, generatedDesign: null, feasibilityReport: '', productDescription: '' });
+                        };
+                        reader.readAsDataURL(file);
+                    }
+                });
+                
+                document.getElementById('upload-analyze-btn')?.addEventListener('click', () => {
+                    if (isFormValid && !loading) {
+                        runSimulationAndGenerateMockContent({ designName }, false);
+                    }
+                });
+            }
+            
+            // Mint Button
+            document.getElementById('mint-btn')?.addEventListener('click', () => {
+                if (isReadyToMint) {
+                    handleNewProject({
+                        name: generatedDesign.designName,
+                        description: studioState.productDescription,
+                        imageUrl: generatedDesign.imageUrl,
+                        material: generatedDesign.material,
+                        method: generatedDesign.method,
+                        tokenSupply: studioState.tokenSupply,
+                        tokenPrice: studioState.tokenPrice,
+                        partner: MANUFACTURING_PARTNERS[Math.floor(Math.random() * MANUFACTURING_PARTNERS.length)],
+                    });
+                    
+                    // Reset studio state after successful minting
+                    studioState = {
+                        ...studioState,
+                        designName: '', 
+                        prompt: '', 
+                        generatedDesign: null, 
+                        uploadedImage: null,
+                        feasibilityReport: '', 
+                        productDescription: '',
+                        tokenSupply: 100,
+                        tokenPrice: 25,
+                    };
+                }
+            });
+        }
+
+
+        // --- MAIN RENDER FUNCTION ---
+
+        function renderApp() {
+            renderHeader();
+            renderNavbar();
+            
+            switch (appState.currentPage) {
+                case 'Studio':
+                    renderStudioPage();
+                    break;
+                case 'Marketplace':
+                    renderMarketplacePage();
+                    break;
+                case 'Portfolio':
+                    renderPortfolioPage();
+                    break;
+                default:
+                    document.getElementById('content-container').innerHTML = `<div class="p-8 text-xl text-red-500">Error: Page Not Found</div>`;
+            }
+        }
+
+        // --- INITIALIZATION ---
+
+        window.onload = function() {
+            renderApp();
+            startSimulationLoop();
+        };
+
+    </script>
+</body>
+</html>
